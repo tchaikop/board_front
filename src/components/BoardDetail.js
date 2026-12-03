@@ -11,6 +11,10 @@ function BoardDetail({
         user &&
         board.author?.username === user.username;
 
+    const isAdmin =
+        user &&
+        user.role === "ADMIN";
+
     return (
         <section className="detail-card glass">
 
@@ -28,7 +32,10 @@ function BoardDetail({
 
             <div className="detail-info">
                 <span>
-                    작성자 : {board.author?.username}
+                    작성자 :{" "}
+                    {board.author?.username
+                        ? `${board.author.username}${board.author.role === "ADMIN" ? " (관리자)" : ""}`
+                        : "작성자 없음"}
                 </span>
             </div>
 
@@ -43,7 +50,7 @@ function BoardDetail({
                     목록으로
                 </button>
 
-                {isWriter && (
+                {(isWriter || isAdmin) && (
                     <>
                         <button
                             className="btn-outline"

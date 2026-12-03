@@ -20,7 +20,7 @@ function Header({ user, onLogin, onSignup, onLogout, onHome }) {
                 {user ? (
                     <>
                         <span className="user-name">
-                            {user.username}님
+                            {user.username}님{user.role === "ADMIN" ? " (관리자)" : ""}
                         </span>
                         <button className="btn-outline"
                             onClick={onLogout}>

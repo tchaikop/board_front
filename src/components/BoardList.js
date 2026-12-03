@@ -2,8 +2,13 @@ function BoardList({
     boards,
     user,
     onSelect,
-    onWrite
+    onWrite,
+    currentPage = 0,
+    totalPages = 0,
+    onPageChange
 }) {
+    const pageNumbers = Array.from({ length: totalPages }, (_, i) => i);
+
     return (
         <section className="board-card glass" id="board">
 
@@ -50,12 +55,53 @@ function BoardList({
                             </span>
 
                             <span>
-                                {board.author?.username || "관리자"}
+                                {board.author?.username
+                                    ? `${board.author.username}${board.author.role === "ADMIN" ? " (관리자)" : ""}`
+                                    : "작성자 없음"}
                             </span>
                         </div>
                     ))
                 )}
             </div>
+
+            {onPageChange && totalPages > 1 && (
+                <div
+                    className="pagination"
+                    style={{
+                        display: "flex",
+                        justifyContent: "center",
+                        alignItems: "center",
+                        gap: "8px",
+                        marginTop: "20px"
+                    }}
+                >
+                    <button
+                        className="btn-outline"
+                        disabled={currentPage === 0}
+                        onClick={() => onPageChange(currentPage - 1)}
+                    >
+                        이전
+                    </button>
+
+                    {pageNumbers.map((num) => (
+                        <button
+                            key={num}
+                            className={num === currentPage ? "btn-primary" : "btn-outline"}
+                            onClick={() => onPageChange(num)}
+                        >
+                            {num + 1}
+                        </button>
+                    ))}
+
+                    <button
+                        className="btn-outline"
+                        disabled={currentPage >= totalPages - 1}
+                        onClick={() => onPageChange(currentPage + 1)}
+                    >
+                        다음
+                    </button>
+                </div>
+            )}
 
             {!user && (
                 <p className="login-guide">

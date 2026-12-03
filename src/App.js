@@ -24,6 +24,9 @@ import "./App.css";
 function App() {
   const [user, setUser] = useState(null);
   const [boards, setBoards] = useState([]);
+  const [currentPage, setCurrentPage] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+
   const [selectedBoard, setSelectedBoard] = useState(null);
   const [editingBoard, setEditingBoard] = useState(null);
 
@@ -31,10 +34,34 @@ function App() {
 
   const [loading, setLoading] = useState(true);
 
+  // 세션 만료 시 프런트엔드 자동 로그아웃 처리
+  const handleSessionExpired = () => {
+    setUser(null);
+    setSelectedBoard(null);
+    setEditingBoard(null);
+    alert("세션이 만료되어 자동 로그아웃되었습니다. 다시 로그인해 주세요.");
+    setPage("login");
+  };
+
   // 초기 실행
   useEffect(() => {
     initialize();
   }, []);
+
+  // 로그인 상태일 때 1분마다 백엔드 세션(30분) 만료 여부 동기화
+  useEffect(() => {
+    if (!user) return;
+
+    const intervalId = setInterval(async () => {
+      try {
+        await getLoginUser();
+      } catch (error) {
+        handleSessionExpired();
+      }
+    }, 60 * 1000);
+
+    return () => clearInterval(intervalId);
+  }, [user]);
 
   // 초기 데이터
   const initialize = async () => {
@@ -45,15 +72,27 @@ function App() {
       setUser(null);
     }
 
-    await loadBoards();
+    await loadBoards(0);
     setLoading(false);
   };
 
-  // 게시글 목록
-  const loadBoards = async () => {
+  // 게시글 목록 (최신순 + 10개 페이징)
+  const loadBoards = async (pageNumber = 0) => {
     try {
-      const data = await getBoardList();
-      setBoards(Array.isArray(data) ? data : []);
+      const data = await getBoardList(pageNumber);
+      if (data && Array.isArray(data.content)) {
+        setBoards(data.content);
+        setCurrentPage(data.number ?? pageNumber);
+        setTotalPages(data.totalPages ?? 1);
+      } else if (Array.isArray(data)) {
+        setBoards(data);
+        setCurrentPage(0);
+        setTotalPages(1);
+      } else {
+        setBoards([]);
+        setCurrentPage(0);
+        setTotalPages(0);
+      }
     } catch (error) {
       alert("게시글을 불러오지 못했습니다.");
     }
@@ -94,21 +133,19 @@ function App() {
       await apiRequest("/api/auth/logout", {
         method: "POST",
       });
-
-      setUser(null);
-      setSelectedBoard(null);
-      setEditingBoard(null);
-      setPage("home");
-
-      alert("로그아웃되었습니다.");
     } catch (error) {
-      alert(
-        "로그아웃에 실패했습니다. 백엔드 로그아웃 및 CSRF 설정을 확인하세요.",
-      );
+      // 이미 백엔드 세션이 만료된 경우에도 프런트엔드 상태는 정상 로그아웃 처리
     }
+
+    setUser(null);
+    setSelectedBoard(null);
+    setEditingBoard(null);
+    setPage("home");
+
+    alert("로그아웃되었습니다.");
   };
 
-  // 게시글 등록
+  // 게시글 등록 (새 글은 맨 위에 뜨므로 0페이지로 이동)
   const handleCreateBoard = async (board) => {
     if (!user) {
       alert("로그인 후 이용할 수 있습니다.");
@@ -121,10 +158,14 @@ function App() {
 
       alert("게시글이 등록되었습니다.");
 
-      await loadBoards();
+      await loadBoards(0);
 
       setPage("board");
     } catch (error) {
+      if (error.message?.includes("401") || error.message?.includes("로그인")) {
+        handleSessionExpired();
+        return;
+      }
       alert("게시글 등록에 실패했습니다.\n" + error.message);
     }
   };
@@ -148,7 +189,7 @@ function App() {
       alert("게시글이 수정되었습니다.");
 
       setEditingBoard(null);
-      await loadBoards();
+      await loadBoards(currentPage);
 
       if (updated) {
         setSelectedBoard(updated);
@@ -157,6 +198,10 @@ function App() {
         setPage("board");
       }
     } catch (error) {
+      if (error.message?.includes("401") || error.message?.includes("로그인")) {
+        handleSessionExpired();
+        return;
+      }
       alert("게시글 수정에 실패했습니다.\n" + error.message);
     }
   };
@@ -179,10 +224,17 @@ function App() {
 
       setSelectedBoard(null);
 
-      await loadBoards();
+      // 현재 페이지의 마지막 글을 삭제한 경우 이전 페이지로 이동
+      const nextPage =
+        boards.length === 1 && currentPage > 0 ? currentPage - 1 : currentPage;
+      await loadBoards(nextPage);
 
       setPage("board");
     } catch (error) {
+      if (error.message?.includes("401") || error.message?.includes("로그인")) {
+        handleSessionExpired();
+        return;
+      }
       alert("게시글 삭제에 실패했습니다.\n" + error.message);
     }
   };
@@ -209,7 +261,13 @@ function App() {
 
             <p>함께 배우고 성장하는 일산고등학교입니다.</p>
 
-            <button className="btn-primary" onClick={() => setPage("board")}>
+            <button
+              className="btn-primary"
+              onClick={() => {
+                loadBoards(0);
+                setPage("board");
+              }}
+            >
               학교 소식 보기 →
             </button>
           </div>
@@ -232,7 +290,13 @@ function App() {
             <p>SCHOOL NEWS</p>
             <h3>학교 소식</h3>
             <small>학교의 다양한 소식을 확인하세요.</small>
-            <button className="text-button" onClick={() => setPage("board")}>
+            <button
+              className="text-button"
+              onClick={() => {
+                loadBoards(0);
+                setPage("board");
+              }}
+            >
               바로가기 →
             </button>
           </div>
@@ -242,7 +306,13 @@ function App() {
             <p>COMMUNITY</p>
             <h3>자유게시판</h3>
             <small>학교 구성원들과 소통하세요.</small>
-            <button className="text-button" onClick={() => setPage("board")}>
+            <button
+              className="text-button"
+              onClick={() => {
+                loadBoards(0);
+                setPage("board");
+              }}
+            >
               바로가기 →
             </button>
           </div>
@@ -278,6 +348,9 @@ function App() {
             user={user}
             onSelect={handleSelectBoard}
             onWrite={() => setPage("write")}
+            currentPage={currentPage}
+            totalPages={totalPages}
+            onPageChange={(newPage) => loadBoards(newPage)}
           />
         );
 
@@ -344,13 +417,22 @@ function App() {
         onLogin={() => setPage("login")}
         onSignup={() => setPage("signup")}
         onLogout={handleLogout}
-        onHome={() => setPage("home")}
+        onHome={() => {
+          loadBoards(0);
+          setPage("home");
+        }}
       />
 
       <div className="main-layout">
         <Sidebar
-          onHome={() => setPage("home")}
-          onBoard={() => setPage("board")}
+          onHome={() => {
+            loadBoards(0);
+            setPage("home");
+          }}
+          onBoard={() => {
+            loadBoards(0);
+            setPage("board");
+          }}
         />
 
         <main className="main-content">{renderPage()}</main>

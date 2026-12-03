@@ -25,9 +25,9 @@ export async function apiRequest(url, options = {}) {
   return text ? JSON.parse(text) : null;
 }
 
-// 게시판 전체 조회
-export const getBoardList = () => {
-  return apiRequest("/api/board");
+// 게시판 목록 조회 (최신순 + 10개 페이징)
+export const getBoardList = (page = 0) => {
+  return apiRequest(`/api/board?page=${page}`);
 };
 
 // 게시글 상세 조회
